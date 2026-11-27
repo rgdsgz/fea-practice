@@ -139,6 +139,7 @@ FreeCAD.saveParameter()
 | L 形支架全流程（`项目\002-L形支架静力分析`） | 底板 100×60×8 + 立板 8×60×80 + R8 + 4×Ø9、顶面 500 N 沿 −X：顶面挠度 0.1525 mm（手算 0.1587，−3.6%）、全场最大 61.68 MPa @ R8 圆角（手算 62.5，−1.3%）、SF=235/61.7=3.8；C3D10 36325 节点、95100 方程 |
 | 带孔板网格收敛（`项目\003-带孔板应力集中与网格收敛`） | 板 50×120×10、中心 Ø16、顶面 20 MPa（合力 10 kN 沿 +Y）、底面固定：四档网格 6/4/2.5/1.5 mm → σ_max = 66.50 / 68.81 / 67.91 / 68.97 MPa；**收敛值 68.6±0.6 MPa，Kt=2.33±0.02（二维理论 2.31，+1.5%）**；1.5 mm 档 132351 节点 / 85930 个 C3D10 |
 | 圆盘模态（`项目\004-圆盘模态分析`） | 等厚圆盘 R=100、t=6、ρ=7.9e-9 t/mm³、侧面 r=100 全固定：4 mm 网格（34664 节点 / 17410 个 C3D10）前 10 阶 = 1513.82 / 3125.21 / 3125.37 / 5080.46 / 5080.71 / 5780.10 / 7358.59 / 7358.89 / 8729.33 / 8729.98 Hz；**对 Mindlin 中厚板理论平均 −0.48%**（对 Kirchhoff 平均 −2.39%，偏差随阶次单调增大）；三档网格 4/3/2 mm 极差 0.22–0.48%、h=2mm 相对 Richardson 外推残差 <0.10%；4 组简并对 (1,1)(2,1)(3,1)(1,2) 频率差 ≤0.007% |
+| 弯扭耦合加载（`项目\006-...\03-计算\chain.py`）🚧 | 光圆柱 R14×180、C3D10、`*COUPLING`+`*DISTRIBUTING 1,6`、端面 2500 N + 100 N·m：端面平均挠度 **−1.02%**、扭角 **−0.52%**（对梁理论）。**这是验证「力矩加载写法是否正确」的最快基线**；若扭角偏差接近 −100%，说明 `*DISTRIBUTING` 的自由度列表写成了全自由度 |
 
 ## 6. 已知坑（都是踩过的，别再踩）
 
@@ -155,6 +156,13 @@ FreeCAD.saveParameter()
 11. **FreeCAD 1.1 后处理按 SI 单位显示**：位移是 m、应力是 Pa（色标 1.910e-04 = 0.191 mm，6.088e+07 = 60.88 MPa）；`.frd` 内仍是 mm-N-MPa，解析不受影响。
 12. **FreeCAD FEM 求解工作目录默认在系统临时目录**（`C:\Users\...\AppData\Local\Temp\fcfem_*`，沙箱读不了）：求解器面板里把「工作目录」改到项目 `03-计算\`，否则结果文件无法归档。注意：若 FEM 偏好里勾了「使用临时目录」，会覆盖对象的 WorkingDirectory；正确做法是设置偏好键（见第 15 条）。
 13. **Gmsh 不支持中文路径（每次新项目必踩，见 §3.1）**：FreeCAD→Gmsh 用 UTF-8 传 `shape2mesh.geo` **绝对路径**，Windows 版 Gmsh 按 ANSI/GBK 解析，路径里只要有一个中文字就报 `Error : Unable to open file 'D:\E\Model\ÏîÄ¿\...\shape2mesh.geo'`（面板显示 `Preparation finished` → `Start process...` → `Process finished with errors. Result not updated.`）。对象内部 Name 在 1.1 里只读、无法改；两层都要处理：① 网格工作目录放纯 ASCII 路径（§3.1）；② 若几何是中文名对象，复制成 ASCII 名 Part::Feature（`b=addObject('Part::Feature','Bracket'); b.Shape=s`）再网格化。实测对照：同一份 `shape2mesh.geo`，在 `项目\004-...\ccx\Disc\` 下 exit=1，在 `tools\tmp\geo_test\` 下 exit=0 并正常写出 12 MB unv。
+    - **补充（2026-11-27 实测，修正「必须 ASCII 目录」的绝对化说法）**：Gmsh 只对**命令行传入的绝对路径**做 GBK 转换。若先 `cd` 进中文目录、再传**相对文件名**，可以正常工作：
+      ```powershell
+      cd "D:\E\Model\算例\带孔板"
+      F:\FreeCAD\bin\gmsh.exe plate_hole.geo -3 -order 2 -format inp -o _t3.inp   # 成功，6.38 MB
+      F:\FreeCAD\bin\gmsh.exe "D:\E\Model\算例\带孔板\plate_hole.geo" -3 ...      # 必失败
+      ```
+      `.geo` 内部的 `Merge "相对路径/xx.step";` 同理可用相对路径。**所以 §3.1 的 ASCII 工作目录仍是首选（省心），但不是唯一解**；纯命令行流程可以留在项目目录里跑。
 14. **Python 给 Force/Boundary 赋数值必须带单位字符串**：Calc 内部单位是 `kg·mm/s²`（= mN），`cf.Force = 500` 表示 500 mN = 0.5 N，结果整体小 1000 倍；写 `cf.Force = '500 N'`（GUI 输入会自动换算，不受影响）。
 15. **FEM 偏好键**：求解器二进制 `User parameter:BaseApp/Preferences/Mod/Fem/Ccx` → `ccxBinaryPath`（不设会得到相对路径 `.\ccx.EXE`，启动即退出）；工作目录 `.../Fem/General` → `UseBesideDirectory` / `UseCustomDirectory` / `CustomDirectoryPath` / `UseTempDirectory`。
 16. **对象内部 Name ≠ Label**：`App.ActiveDocument.getObject()` 只认内部 Name（连字符会被换成下划线，如 `Force-Top` → `Force_Top`），Label 是界面显示名；调试时先打印 `[(o.Name,o.Label) for o in doc.Objects]`。
@@ -169,6 +177,64 @@ FreeCAD.saveParameter()
 25. **CalculiX 输入卡每行最多 16 个条目**：`*NSET`/`*ELSET` 一次写几千个 id 会报 `*ERROR in splitline: there should not be more than 16 entries in a line`。脚本里统一按每行 10 个写（`write_id_lines(fh, ids, per=10)`）。
 26. **`freecadcmd.exe` 跑中文路径下的脚本会静默崩溃**（输出只有 `Application unexpectedly terminated`、exit 1、无 traceback）：headless 脚本要么放 `tools\tmp\` 这类 ASCII 路径，要么用 `freecadcmd <脚本路径>` 而不是 `-c "exec(open(...).read())"`（后者也崩）。脚本里的 `print()` 可能丢失，**可靠做法是自己写日志文件** + `traceback.format_exc()`。
 27. **`FemMesh.Groups` 是组 id 的 tuple，不是字典**：用 `fm.Groups` 得到 `(1,2,...)`，名字用 `fm.getGroupName(gid)`；数个数用 `len(fm.Faces)` / `len(fm.Volumes)` / `len(fm.Edges)`（没有 `FacesCount` 这类属性）。
+
+### 6.1 2026-11-27 项目 006 新增（阶梯轴弯扭组合，全部实测）
+
+28. **Gmsh 的 Box 尺寸场是陷阱，别用来做局部加密**：`Field[1] = Box; VIn/VOut/Thickness` 的**渐变距离没有参数可调**，细尺寸会沿不可控的距离扩散到全场。实测：同一模型 `VIn=2.5` 时 r=1 膨胀到 **62.7 万节点 / 188 万 DOF**（比 `VIn=1.5` 的 25 万节点多 2.48 倍 ≈ (0.55/0.40)³ = 2.60，**VIn 越大越狠，反直觉**）。更糟的是矩形 Box 以斜角切圆柱面，在盒角产生 `jac<0` 畸变单元（实测 2 个，位置 (80.5,−8.3,11.7)、(80.1,−8.5,−12.2)），且位置落在你想当"对照组"的区域，等于往对照数据里注入噪声。
+    **改用 MathEval 距离场**，光滑无边界、可精确控制梯度：
+    ```
+    // 圆环面场：沿整个轴肩圆周对称，+y/−y 网格天然一致（对照组真正可比）
+    cx = 80.0 + R_FIL;  rc = R_SMALL + R_FIL;
+    Field[2] = MathEval;
+    Field[2].F = StrCat("min(", LC_MAX, ", ", h_fil, " + ", G_FIL,
+                        "*abs(sqrt((x-", cx, ")^2 + (sqrt(y^2+z^2)-", rc, ")^2) - ", R_FIL, "))");
+    ```
+    实测圆环面场：maxMidedgeDev 仅 0.082~0.102、子四面体翻转 0、DOF 省一半。
+    **网格质量检查必须查子四面体和中节点偏移**，只查 `tet_vol`（4 角点）查不出这种畸变：
+    ```python
+    C3D10_SUB  = [(0,4,6,7),(4,1,5,8),(6,5,2,9),(7,8,9,3),(4,5,6,8),(4,6,7,8),(4,7,8,9),(5,6,8,9)]
+    C3D10_EDGES= [(0,1),(1,2),(2,0),(0,3),(1,3),(2,3)]   # 中节点相对边中点偏移 >0.20 即有畸变
+    ```
+    `Mesh.HighOrderOptimize = 2` 不解决（慢 9 倍，警告照旧）；`Mesh.Algorithm3D = 6` 直接产 0 节点（rc=0 但失败）。
+
+29. **CalculiX 稀疏直接求解器会 OOM 并拖死整个系统（本机 15.7 GB 物理内存）**：实测 **39.1 万 DOF 可跑、103 万 DOF 必崩**，报 `ccx_dynamic.exe - 应用程序错误 / 0x00007FF... 指令引用了 0x0000000000000000 内存。该内存不能为 written。`，同时系统疯狂换页导致其他程序（含编辑器/DSH）一起卡死。
+    **批量求解脚本必须加四道保护**：① DOF 硬上限（本项目取 40 万）② 求解前查可用内存（`psutil`/`ctypes`，留 4.5 GB 余量）③ 每算例算完立刻删 `inp/frd/12d/cvg/sta`（每算例约 60 MB）④ 翻转单元检查（含子四面体）。
+    **代价提醒**：`purge()` 删太狠会导致后续出图没有 frd 场数据 —— 本项目就是这样丢了 r1/r3/r5 的全部 frd，图 4/5/6 出不来。**要出图就先别 purge，等全部图生成完再统一清理。**
+
+30. **纯扭的 Kt 必须用剪应力口径，用 von Mises 会差 √3**：纯扭时 σ_xx≈0，vm 退化成 √3·τ，所以 `vm/τ_nom = √3·Kt_tors`（本项目实测 `far` 区本应 Kt=1.0，vm 口径报 1.738，`1.738/√3 = 1.0034` ✓）。
+    正确做法：`Kt_tors = max √(SXY² + SXZ²) / τ_nom`。
+    **已经存了 vm 和 sxx 的数据可以反算**：`τ = √((vm² − sxx²)/3)`，不用重跑。
+    **自检指标**：远端（远离集中区）的 Kt 必须 ≈1.0，任何工况下都成立 —— 这是检验 Kt 口径是否写对的最快办法。
+
+31. **`*COUPLING` + `*DISTRIBUTING` 的自由度列表必须写 `1, 6`，写全自由度反而扭不转**（本项目 8 种写法只有 1 种对）：
+
+    | 写法 | 挠度 | 扭角 |
+    |---|---|---|
+    | `*RIGID BODY`（REF/ROT 同点或分点） | 求解"成功"但位移全 0 | 同 |
+    | `*COUPLING`+`*KINEMATIC`+自由度行 `1,6` | 报错 `*ERROR reading *KINEMATIC` | — |
+    | `*COUPLING`+`*KINEMATIC` 无自由度行 | 求解"成功"但位移全 0 | 同 |
+    | `*COUPLING`+`*DISTRIBUTING`+`1,3`（轴向） | ✅ 正确 | — |
+    | **`*COUPLING`+`*DISTRIBUTING`+`1,6`** | ✅ | ✅ **唯一既传弯又传扭** |
+    | `*COUPLING`+`*DISTRIBUTING`+`1,2,3,4,5,6` | +4.48% | **−99.67%（扭矩完全传不过去）** |
+
+    `1,6` 与 `2,4` 数值完全相同（等效）。另注意：`*COUPLING` 的 `SURFACE=` **不接受节点面**（`*SURFACE, TYPE=NODE` 报 `a nodal surface is not allowed, please use a facial surface on the *COUPLING card`），必须从体单元面生成 `*SURFACE, TYPE=ELEMENT`。
+
+32. **`.frd` 解析的两个新坑**：① **`-5` 行是分量名（SXX/D1…），不是块结束**，只有 ` -3` 才是块结束（把 `-5` 当结束会导致"frd 无位移"）；② **定宽格式不能 `split()`**，负号与前一字段紧贴（如 `1-9.15764E-04`），要 `nid=int(ln[3:13])`、之后每 12 字符一个分量 `ln[13+12*k:25+12*k]`。
+
+33. **Gmsh `.geo` 语法新坑**：① `Physical Volume("SOLID") = Volume{1};` 报 `syntax error (1)`，正确写法 **`Physical Volume("SOLID") = {1};`**（不带 `Volume` 前缀）；② `Mesh.Optimize = 1;` / `Mesh.OptimizeNetgen = 1;` 报 `syntax error`，**删掉**；③ **只导出 `Physical Volume`**，导出 `Physical Surface` 会写出 `CPS3`/`CPS6` 平面应力单元 → ccx 报 `*ERROR in gen3delem. The structure contains plane stress, plane strain or axisymmetric elements and should lie in the z=0 plane`；④ 二阶单元 `-order 2` 默认产 **C3D27**（CalculiX 不支持），要加 `Mesh.SecondOrderIncomplete = 1;` 才得 **C3D20**；⑤ `Extrude` 语法是**方向在前**：`Extrude {0,0,10} { Surface{3}; Layers{12}; Recombine; }`（`Extrude {Surface{3}; {0,0,10}; ...}` 报 `syntax error ({)`）；⑥ `Layers{{0.05,0.12,…}}`（分数列表）在 4.15+OCC 下不可用。
+
+34. **`freecadcmd.exe` 跑脚本时 `__name__` 不是 `"__main__"`**：`if __name__ == "__main__": main()` 不会执行 → 脚本静默什么都不做。兜底写法 `if not _log: main()`（用全局日志句柄判空）。
+
+35. **FreeCAD `shape.BoundBox` 会退化成三角化网格的包围盒**：headless 无网格时 `Z = ±20.000000`，执行过 `tessellate(0.5)` 后变 `±19.993784`；用户在 GUI 里看过模型（自动生成显示网格）会报 `±19.854` —— 那正是 `20·cos(π/26)`，26 边形内接圆柱。**对策**：优先 `shape.optimalBoundingBox()`，仍有 0.006~0.15 mm 偏差时按"三角化误差"处理；硬判据用体积 + 表面积 + 沿边采样。`BRepBndLib` 模块在 FreeCAD 1.1.4 Python 里**不存在**，不能用精确模式。
+
+36. **`Part::GeomPoint` 只有大写 `X`/`Y`/`Z`**（float），没有 `x`/`y`/`z`/`Point`/`Geometry`。另：草图 `Shape` 是 Wire，`Shape.Area` **恒为 0**，要面积必须 `Part.Face(Part.Wire(sk.Shape.Edges)).Area`。
+
+37. **FreeCAD 切片 API 只有一个可靠**：`shape.slice(法向, 位置)`；`Part.makePlane(...)+shape.section(plane)` **只在法向为 z 时有效**（法向 x/y 返回 0 顶点）。且 `slice()` 返回面片的 `Vertexes` 只有边端点（整圆仅 1 个），要极值必须对每条边 `discretize(n)` 采样。
+
+38. **`SketchObject.fillet` 的半径是第 3 个参数，不是第 5 个**：签名只有 `fillet(geoId, posId, radius, [bool], [bool])` 和 `fillet(int,int,Vector,Vector,radius,[bool],[bool])` 两种；写 `fillet(3,2,4,1,2.0)` 报 `fillet() method accepts:`。圆角后会**吃掉尺寸约束**导致 `FullyConstrained=False`，且 7 种补约束全部失败（冗余或冲突）—— 这是工具固有行为，但**几何仍然精确**（四档半径体积偏差 +0.0000%），可以接受。
+    另：**跑道形（键槽）草图必须用 2 弧 + 2 线手搭**，只加 4 条 Coincident；加 Tangent 必冲突（`solve()=−2`），加 `Symmetric` 也冲突。想用"矩形 + 4 个 `sketch.fillet`"会得到错误面积（313.1327 而非 306.2655）且 `solve()=−3`。
+
+39. **草图可以挂基准面 + 自身 `AttachmentOffset`，不需要建 DatumPlane**：`sk.AttachmentSupport=[(body.Origin,'XZ_Plane')]; sk.MapMode='FlatFace'; sk.AttachmentOffset=App.Placement(App.Vector(0,0,-10.0),App.Rotation())` → 全局原点 (0, +10, 0)、法向 (0,−1,0)、局部 u→全局 X、局部 v→全局 Z。**注意符号**（+10 会跑到轴下方）。PartDesign::Pocket 用 `Type=0`（Length）、`Length=12.0`、`Reversed=False` 沿草图法向向轴内切；`Reversed=True` 会切错方向。
 
 ## 7. 更新策略与「检查更新」标准动作
 

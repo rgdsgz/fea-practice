@@ -1,0 +1,10 @@
+r1       vol= 162125.3595 exp= 162125.3595 dev=+0.00000%  solids=1 faces= 6  step=   5.9KB  OK
+r1_kw    vol= 160956.9507 exp= 160956.9307 dev=+0.00001%  solids=1 faces=11  step=  18.0KB  OK
+r2       vol= 162184.0999 exp= 162184.0999 dev=+0.00000%  solids=1 faces= 6  step=   5.9KB  OK
+r2_kw    vol= 161015.6911 exp= 161015.6711 dev=+0.00001%  solids=1 faces=11  step=  18.0KB  OK
+r3       vol= 162284.2092 exp= 162284.2092 dev=+0.00000%  solids=1 faces= 6  step=   5.9KB  OK
+r3_kw    vol= 161115.8005 exp= 161115.7804 dev=+0.00001%  solids=1 faces=11  step=  18.0KB  OK
+r5       vol= 162615.7632 exp= 162615.7632 dev=+0.00000%  solids=1 faces= 6  step=   5.9KB  OK
+r5_kw    vol= 161447.3545 exp= 161447.3344 dev=+0.00001%  solids=1 faces=11  step=  18.0KB  OK
+
+全部 OK
